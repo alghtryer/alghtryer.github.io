@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>URL Text & OG Extractor PRO v3</title>
+<title>URL Text & OG Extractor PRO v4</title>
 
 <style>
 body{
@@ -144,221 +144,6 @@ throw new Error("Nije moguće preuzeti stranicu: "+url);
 
 
 // ========================
-// URL HELPERS
-// ========================
-
-function normalizeURL(url){
-
-const u=new URL(url);
-
-u.hash="";
-
-return u.href;
-
-}
-
-
-// ========================
-// FIND PAGINATION LINKS
-// ========================
-
-function findPageLinks(doc,baseURL){
-
-const pages={};
-
-const selectors=[
-'.page-links a',
-'.pagination a',
-'.post-pagination a',
-'.pagination-pages a',
-'.wp-pagenavi a',
-'.nav-links a',
-'.pager a',
-'.pages a',
-'a[rel="next"]'
-];
-
-const anchors=new Set();
-
-selectors.forEach(selector=>{
-doc.querySelectorAll(selector).forEach(a=>anchors.add(a));
-});
-
-doc.querySelectorAll('a[href]').forEach(a=>anchors.add(a));
-
-anchors.forEach(a=>{
-
-try{
-
-const href=new URL(a.getAttribute('href'),baseURL);
-
-if(href.origin!==new URL(baseURL).origin) return;
-
-const text=(a.innerText || a.textContent || '').trim();
-
-const aria=a.getAttribute('aria-label') || '';
-const title=a.getAttribute('title') || '';
-
-const label=(text+' '+aria+' '+title).trim();
-
-if(
-a.rel==='next' ||
-/^(next|next page|sljedeća|dalje|»|›|→)$/i.test(label)
-){
-pages.next=href.href;
-}
-
-const match=label.match(/^([1-9]|10)$/);
-
-if(match){
-
-const number=parseInt(match[1]);
-
-if(number>=2 && number<=10){
-pages[number]=href.href;
-}
-
-}
-
-}catch(e){}
-
-});
-
-return pages;
-
-}
-
-
-// ========================
-// CLEAN CONTENT
-// ========================
-
-function cleanContent(container){
-
-container.querySelectorAll(
-'script,style,iframe,ins,.adsbygoogle'
-).forEach(e=>e.remove());
-
-container.querySelectorAll(
-'.read-also,'+
-'.readalso,'+
-'.read-also-widget,'+
-'.read-also-posts,'+
-'.related-posts,'+
-'.related-post,'+
-'.related,'+
-'.recommended-posts,'+
-'.recommended-post,'+
-'.you-may-also-like,'+
-'.popular-posts,'+
-'.tn-readmore,'+
-'[class*="read-also"],'+
-'[id*="read-also"],'+
-'[class*="related-post"],'+
-'[id*="related-post"],'+
-'.pagination,'+
-'.page-links,'+
-'.post-pagination,'+
-'.pagination-pages,'+
-'.wp-pagenavi,'+
-'.nav-links,'+
-'.pager,'+
-'.pages'
-).forEach(el=>el.remove());
-
-container.querySelectorAll('a').forEach(a=>{
-
-const txt=(a.innerText || a.textContent || '')
-.trim()
-.toLowerCase()
-.replace(/\s+/g,' ');
-
-if(
-/^(next page|previous page|next|previous|sljedeća|prethodna|dalje|›|»|→|‹)$/i.test(txt) ||
-/continue reading\s*:?\s*page\s*\d+\s*of\s*\d+/i.test(txt)
-){
-a.remove();
-}
-
-});
-
-container.querySelectorAll('span,small,strong,b,p').forEach(el=>{
-
-const txt=(el.innerText || el.textContent || '')
-.trim()
-.toLowerCase()
-.replace(/\s+/g,' ');
-
-if(
-/continue reading\s*:?\s*page\s*\d+\s*of\s*\d+/i.test(txt) ||
-/^(next page|previous page|next|previous|sljedeća|prethodna|dalje)$/i.test(txt) ||
-/^page\s*\d+\s*of\s*\d+$/i.test(txt)
-){
-el.remove();
-return;
-}
-
-if(
-/^[0-9\s]+$/.test(txt) &&
-txt.length<30 &&
-el.querySelectorAll('a').length>0
-){
-el.remove();
-}
-
-});
-
-container.querySelectorAll('*').forEach(el=>{
-
-const txt=(el.innerText || el.textContent || '')
-.trim()
-.toLowerCase()
-.replace(/\s+/g,' ');
-
-if(txt === 'read also'){
-el.remove();
-return;
-}
-
-if(txt === 'disclaimer'){
-el.remove();
-return;
-}
-
-if(txt.includes(
-'this content is intended for entertainment purposes only and is not based on real events'
-)){
-el.remove();
-return;
-}
-
-if(
-txt === 'related' ||
-txt === 'recommended' ||
-txt === 'you may also like' ||
-txt === 'slični' ||
-txt === 'preporučeno'
-){
-el.remove();
-return;
-}
-
-});
-
-container.querySelectorAll('p,div,span').forEach(el=>{
-
-if(!el.innerText.trim()){
-el.remove();
-}
-
-});
-
-return container.innerText || "";
-
-}
-
-
-// ========================
 // STORYTIME CONTENT EXTRACTOR
 // ========================
 
@@ -380,7 +165,10 @@ container.innerHTML = contentDiv.innerHTML;
 container.querySelectorAll(
 'script,style,iframe,ins,button,form,nav,'+
 '.ads,.advertisement,.related-posts,'+
-'.recommended-posts,.read-also,.pagination'
+'.recommended-posts,.read-also,.pagination,'+
+'[class*="social-share"],'+
+'[class*="related"],'+
+'[class*="recommend"]'
 ).forEach(el=>el.remove());
 
 // Uklanjanje horizontalnih razdjelnika
@@ -401,60 +189,43 @@ return container.innerText || "";
 
 
 // ========================
-// MULTI PAGE EXTRACTOR
+// SINGLE PAGE EXTRACTOR
 // ========================
 
 async function extractAllPages(startURL){
 
-const pageTexts=[];
-const visited=new Set();
-
-let currentURL=normalizeURL(startURL);
-
-let pageNumber=1;
-
-let ogTitle="";
-let ogImage="";
-
-while(pageNumber<=10){
-
-const normalized=normalizeURL(currentURL);
-
-if(visited.has(normalized)) break;
-
-visited.add(normalized);
-
 document.getElementById("status").innerHTML=
-`Preuzimam stranicu ${pageNumber}/10...`;
+"Preuzimam članak...";
 
-const html=await fetchHTML(currentURL);
+const html=await fetchHTML(startURL);
 
 const doc=new DOMParser().parseFromString(html,'text/html');
 
-if(pageNumber===1){
-
-ogTitle=
+// OG NASLOV
+let ogTitle=
 doc.querySelector('meta[property="og:title"]')?.content ||
+doc.querySelector('meta[name="twitter:title"]')?.content ||
 doc.title ||
 '';
 
 ogTitle=ogTitle.trim();
 
-ogImage=
-doc.querySelector('meta[property="og:image"]')?.content || '';
+// OG SLIKA
+let ogImage=
+doc.querySelector('meta[property="og:image"]')?.content ||
+doc.querySelector('meta[name="twitter:image"]')?.content ||
+'';
 
-}
-
-// Preuzimanje teksta
+// TEKST
 const text=extractContent(doc);
 
 if(!text.trim()){
 throw new Error(
-`Tekst nije pronađen na stranici ${pageNumber}. Provjeri klasu module-article-content__body ili pristup stranici.`
+"Tekst nije pronađen. Provjeri klasu module-article-content__body ili pristup stranici."
 );
 }
 
-// Uklanjanje ponovljenog naslova
+// Uklanjanje ponovljenog naslova iz teksta
 let cleanText=text.trim();
 
 if(ogTitle){
@@ -468,36 +239,11 @@ new RegExp('^'+titleEscaped+'\\s*','i'),
 
 }
 
-pageTexts.push(cleanText);
-
-// Pronalazak linkova za sljedeću stranicu
-const pageLinks=findPageLinks(doc,currentURL);
-
-pageNumber++;
-
-if(pageNumber>10) break;
-
-let nextURL=pageLinks[pageNumber];
-
-if(!nextURL){
-nextURL=pageLinks.next;
-}
-
-if(!nextURL){
-break;
-}
-
-currentURL=nextURL;
-
-}
-
-const fullText=pageTexts.join("\n\n");
-
 return {
 title:ogTitle,
 image:ogImage,
-text:fullText,
-pages:pageTexts.length
+text:cleanText,
+pages:1
 };
 
 }
@@ -606,7 +352,7 @@ showResult(data,finalHTML,wordCount);
 
 document.getElementById("status").innerHTML=
 `<b>Završeno!</b><br>`+
-`Preuzeto stranica: ${data.pages}<br>`+
+`Preuzeto stranica: 1<br>`+
 `Ukupno riječi: ${wordCount}`;
 
 }catch(e){
