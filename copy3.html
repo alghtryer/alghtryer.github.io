@@ -90,120 +90,283 @@ button:disabled { opacity: .5; cursor: wait; }
 </div>
 
 <script>
+
 let extractedTitle = "";
 let extractedText = "";
 let extractedImage = "";
+let extractedBlocks = [];
 
-/* PROXY ZA PREUZIMANJE STRANICE */
+
+/* =====================================
+   POMOĆNE FUNKCIJE
+===================================== */
+
+function normalizeURL(url) {
+    url = url.trim();
+
+    if (!/^https?:\/\//i.test(url)) {
+        url = "https://" + url;
+    }
+
+    const parsed = new URL(url);
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+        throw new Error("Neispravan URL.");
+    }
+
+    return parsed.href;
+}
+
+
+/* =====================================
+   PREUZIMANJE HTML-A PREKO PROXYJA
+===================================== */
+
 async function fetchHTML(url) {
 
+    const encoded = encodeURIComponent(url);
+
     const proxies = [
-        "https://api.allorigins.win/get?url=" + encodeURIComponent(url),
-        "https://corsproxy.io/?url=" + encodeURIComponent(url),
-        "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(url),
-        "https://api.cors.lol/?url=" + encodeURIComponent(url)
+
+        {
+            name: "AllOrigins RAW",
+            url: "https://api.allorigins.win/raw?url=" + encoded
+        },
+
+        {
+            name: "AllOrigins JSON",
+            url: "https://api.allorigins.win/get?url=" + encoded
+        },
+
+        {
+            name: "CorsProxy",
+            url: "https://corsproxy.io/?url=" + encoded
+        },
+
+        {
+            name: "CodeTabs",
+            url: "https://api.codetabs.com/v1/proxy?quest=" + encoded
+        },
+
+        {
+            name: "CORS.lol",
+            url: "https://api.cors.lol/?url=" + encoded
+        }
+
     ];
 
-    for (const proxy of proxies) {
-        try {
-            const response = await fetch(proxy);
+    let errors = [];
 
-            if (!response.ok) continue;
+    for (const proxy of proxies) {
+
+        try {
+
+            updateStatus("Pokušavam: " + proxy.name + "...");
+
+            const controller = new AbortController();
+
+            const timeout = setTimeout(
+                () => controller.abort(),
+                15000
+            );
+
+            let response;
+
+            try {
+
+                response = await fetch(proxy.url, {
+                    method: "GET",
+                    signal: controller.signal,
+                    cache: "no-store"
+                });
+
+            } finally {
+                clearTimeout(timeout);
+            }
+
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
 
             let data = await response.text();
 
-            // AllOrigins vraća JSON objekat sa contents poljem
+            if (!data || data.length < 500) {
+                throw new Error("Odgovor je prekratak.");
+            }
+
+            // Obrada AllOrigins JSON odgovora
+
             try {
+
                 const json = JSON.parse(data);
 
                 if (json.contents) {
                     data = json.contents;
+                } else if (json.status && json.status.http_code >= 400) {
+                    throw new Error(
+                        "Izvorna stranica vratila je HTTP " +
+                        json.status.http_code
+                    );
                 }
+
             } catch (e) {
-                // Odgovor je već HTML
+
+                if (e.message.startsWith("Izvorna stranica")) {
+                    throw e;
+                }
+
+                // Odgovor je običan HTML.
+
             }
 
-            // Provjera da li je vraćen pravi članak
-            if (
+            // Provjera da li postoji pravi članak
+
+            const validArticle =
                 data.includes("module-article-content__body") ||
-                data.includes("module-article-content")
-            ) {
-                return data;
+                data.includes("module-article-content");
+
+            if (!validArticle) {
+                throw new Error(
+                    "Proxy nije vratio HTML sadržaj članka."
+                );
             }
+
+            console.log("Uspješan proxy:", proxy.name);
+
+            return data;
 
         } catch (error) {
-            console.warn("Proxy nije uspio:", proxy, error);
+
+            console.warn(
+                proxy.name + " nije uspio:",
+                error.message
+            );
+
+            errors.push(proxy.name + ": " + error.message);
+
         }
     }
 
     throw new Error(
-        "Nijedan proxy nije vratio stranicu sa traženim sadržajem. Moguće je da stranica blokira proxy."
+        "Nijedan proxy nije uspio preuzeti članak.\n" +
+        errors.join("\n")
     );
 }
 
 
-/* IZVLAČENJE NASLOVA */
+/* =====================================
+   NASLOV
+===================================== */
+
 function getTitle(doc) {
 
-    const ogTitle = doc.querySelector('meta[property="og:title"]');
+    const selectors = [
+        "h1.module-article-header__title",
+        ".module-article-news__title",
+        "h1"
+    ];
+
+    for (const selector of selectors) {
+
+        const element = doc.querySelector(selector);
+
+        if (element && element.textContent.trim()) {
+            return element.textContent.trim();
+        }
+    }
+
+    const ogTitle = doc.querySelector(
+        'meta[property="og:title"]'
+    );
 
     if (ogTitle && ogTitle.content) {
         return ogTitle.content.trim();
     }
 
-    const h1 = doc.querySelector("h1");
-
-    if (h1) return h1.innerText.trim();
-
     return doc.title || "Bez naslova";
 }
 
 
-/* IZVLAČENJE NASLOVNE SLIKE */
-function getImage(doc) {
+/* =====================================
+   NASLOVNA SLIKA
+===================================== */
 
-    const ogImage = doc.querySelector('meta[property="og:image"]');
+function getImage(doc, baseURL) {
 
-    if (ogImage && ogImage.content) {
-        return ogImage.content;
-    }
-
-    const image = doc.querySelector(
-        ".module-article-content__body img"
+    const ogImage = doc.querySelector(
+        'meta[property="og:image"]'
     );
 
-    return image ? image.src : "";
+    if (ogImage && ogImage.content) {
+        return makeAbsoluteURL(ogImage.content, baseURL);
+    }
+
+    const selectors = [
+        ".module-article-content__body img",
+        ".module-article-header img",
+        "article img"
+    ];
+
+    for (const selector of selectors) {
+
+        const img = doc.querySelector(selector);
+
+        if (img) {
+
+            const src =
+                img.getAttribute("src") ||
+                img.getAttribute("data-src") ||
+                img.getAttribute("data-lazy-src");
+
+            if (src) {
+                return makeAbsoluteURL(src, baseURL);
+            }
+        }
+    }
+
+    return "";
 }
 
 
-/* ČIŠĆENJE I IZVLAČENJE TEKSTA */
-function extractContent(doc) {
+function makeAbsoluteURL(url, baseURL) {
 
-    const original = doc.querySelector(
-        ".module-article-content__body"
-    );
-
-    if (!original) {
-        throw new Error(
-            "Nije pronađen .module-article-content__body u HTML-u."
-        );
+    try {
+        return new URL(url, baseURL).href;
+    } catch (e) {
+        return "";
     }
+}
+
+
+/* =====================================
+   ČIŠĆENJE SADRŽAJA
+===================================== */
+
+function cleanArticle(original) {
 
     const container = original.cloneNode(true);
 
-    // Uklanjanje nepotrebnih elemenata
     const removeSelectors = [
+
         "script",
         "style",
+        "noscript",
         "iframe",
-        "ins",
+        "video",
+        "audio",
+        "source",
         "button",
         "form",
         "nav",
         "header",
         "footer",
         "aside",
+        "input",
+        "svg",
+        "canvas",
+
         ".ads",
+        ".ad",
         ".advertisement",
         ".advert",
         ".related",
@@ -216,117 +379,305 @@ function extractContent(doc) {
         ".social",
         ".share",
         ".comment",
-        ".comments"
+        ".comments",
+        ".article-tags",
+        ".article-author",
+        ".module-article-header__meta",
+        "[data-type='_mgwidget']",
+        "[id*='adsconex']",
+        "[class*='advertisement']",
+        "[class*='related']",
+        "[class*='social']"
+
     ];
 
     removeSelectors.forEach(selector => {
-        container.querySelectorAll(selector).forEach(el => el.remove());
+
+        container.querySelectorAll(selector).forEach(el => {
+            el.remove();
+        });
+
     });
 
-    // Zaustavljanje na prvom horizontalnom razdvajanju
-    const allElements = Array.from(container.querySelectorAll("*"));
+    // Uklanjanje elemenata koji su samo reklame
 
-    for (const el of allElements) {
+    container.querySelectorAll("*").forEach(el => {
 
-        if (!el.parentNode) continue;
+        const id = (el.id || "").toLowerCase();
+        const cls = (typeof el.className === "string"
+            ? el.className
+            : "").toLowerCase();
 
-        const tag = el.tagName.toLowerCase();
+        if (
+            id.includes("adsconex") ||
+            cls.includes("advertisement") ||
+            cls.includes("ad-container")
+        ) {
+            el.remove();
+        }
 
-        const isDivider =
-            tag === "hr" ||
-            /^[\s—–\-_―─]{10,}$/.test(el.innerText || "");
+    });
 
-        if (isDivider) {
+    // Popravka lazy-load slika
 
-            const parent = el.parentNode;
-            let node = el;
+    container.querySelectorAll("img").forEach(img => {
 
-            while (node) {
-                const next = node.nextSibling;
-                if (next) next.remove();
-                node = next;
+        const src =
+            img.getAttribute("src") ||
+            img.getAttribute("data-src") ||
+            img.getAttribute("data-lazy-src");
+
+        if (src) {
+            img.setAttribute("src", src);
+        }
+
+        [
+            "srcset",
+            "loading",
+            "onerror",
+            "onload"
+        ].forEach(attr => img.removeAttribute(attr));
+
+    });
+
+    // Uklanjanje nepotrebnih atributa
+
+    container.querySelectorAll("*").forEach(el => {
+
+        [...el.attributes].forEach(attr => {
+
+            const name = attr.name.toLowerCase();
+
+            const allowed = [
+                "href",
+                "src",
+                "alt",
+                "title",
+                "width",
+                "height"
+            ];
+
+            if (
+                !allowed.includes(name) ||
+                name.startsWith("on") ||
+                name === "style"
+            ) {
+                el.removeAttribute(attr.name);
             }
 
-            el.remove();
-            break;
-        }
-    }
+        });
 
-    // Uklanjanje praznih elemenata
-    container.querySelectorAll("p, div, span").forEach(el => {
-        if (!el.innerText.trim() && !el.querySelector("img")) {
-            el.remove();
-        }
     });
 
-    // Tekst u čitljivom obliku
-    let text = container.innerText || container.textContent || "";
+    return container;
+}
 
-    text = text
+
+/* =====================================
+   PRETVARANJE SADRŽAJA U BLOKOVE
+===================================== */
+
+function getArticleBlocks(container, baseURL) {
+
+    const blocks = [];
+
+    const blockTags = [
+        "P",
+        "H2",
+        "H3",
+        "H4",
+        "BLOCKQUOTE",
+        "UL",
+        "OL",
+        "FIGURE",
+        "PRE",
+        "TABLE"
+    ];
+
+    function collect(node) {
+
+        Array.from(node.childNodes).forEach(child => {
+
+            if (child.nodeType === Node.TEXT_NODE) {
+
+                const value = child.textContent.trim();
+
+                if (value) {
+                    blocks.push(
+                        "<p>" + escapeHTML(value) + "</p>"
+                    );
+                }
+
+                return;
+            }
+
+            if (child.nodeType !== Node.ELEMENT_NODE) {
+                return;
+            }
+
+            const tag = child.tagName;
+
+            if (tag === "IMG") {
+
+                const src = makeAbsoluteURL(
+                    child.getAttribute("src") || "",
+                    baseURL
+                );
+
+                if (src) {
+                    blocks.push(
+                        '<p><img src="' +
+                        escapeHTML(src) +
+                        '" alt="' +
+                        escapeHTML(child.getAttribute("alt") || "") +
+                        '" style="max-width:100%;height:auto;"></p>'
+                    );
+                }
+
+                return;
+            }
+
+            if (blockTags.includes(tag)) {
+
+                const clone = child.cloneNode(true);
+
+                // Relativne adrese pretvaramo u apsolutne
+
+                clone.querySelectorAll("img").forEach(img => {
+
+                    const src = makeAbsoluteURL(
+                        img.getAttribute("src") || "",
+                        baseURL
+                    );
+
+                    if (src) {
+                        img.setAttribute("src", src);
+                    }
+
+                });
+
+                const html = clone.outerHTML.trim();
+
+                if (html && clone.textContent.trim()) {
+                    blocks.push(html);
+                } else if (tag === "FIGURE" && html.includes("<img")) {
+                    blocks.push(html);
+                }
+
+                return;
+            }
+
+            collect(child);
+
+        });
+    }
+
+    collect(container);
+
+    return blocks;
+}
+
+
+/* =====================================
+   TEKST ZA PREGLED
+===================================== */
+
+function extractContent(doc, baseURL) {
+
+    const original = doc.querySelector(
+        ".module-article-content__body"
+    );
+
+    if (!original) {
+
+        throw new Error(
+            "Nije pronađen glavni sadržaj članka."
+        );
+    }
+
+    const container = cleanArticle(original);
+
+    extractedBlocks = getArticleBlocks(
+        container,
+        baseURL
+    );
+
+    const text = container.innerText ||
+                 container.textContent || "";
+
+    return text
         .replace(/\r/g, "")
         .replace(/[ \t]+\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
         .trim();
-
-    return text;
 }
 
 
-/* PRETVARANJE TEKSTA U HTML */
-function buildArticleHTML(text) {
+/* =====================================
+   HTML ZA BLOGGER
+===================================== */
 
-    const lines = text
-        .split(/\n+/)
-        .map(line => line.trim())
-        .filter(line => line.length > 0);
+function buildArticleHTML(blocks) {
 
-    const wordCount = text.split(/\s+/).filter(Boolean).length;
+    if (!blocks.length) {
+        throw new Error("Nema pronađenih pasusa.");
+    }
+
+    const wordCount = extractedText
+        .split(/\s+/)
+        .filter(Boolean).length;
+
+    const adPositions = wordCount > 400
+        ? [0.16, 0.33, 0.50, 0.66, 0.83, 0.95]
+        : [0.25, 0.50, 0.75];
+
+    const total = blocks.length;
+
+    const ads = adPositions.map((position, index) => ({
+        position: Math.min(
+            total - 1,
+            Math.max(0, Math.ceil(position * total) - 1)
+        ),
+        marker: "ADS" + (index + 1)
+    }));
 
     let html = "";
-    const total = lines.length;
+    let adIndex = 0;
 
-    lines.forEach((line, index) => {
+    blocks.forEach((block, index) => {
 
-        html += "<p>" + escapeHTML(line) + "</p>\n";
+        html += block + "\n\n";
 
-        const position = (index + 1) / total;
+        while (
+            adIndex < ads.length &&
+            index >= ads[adIndex].position
+        ) {
 
-        if (position >= 0.25 && !html.includes("ADS1")) {
-            html += "ADS1\n";
+            html += ads[adIndex].marker + "\n\n";
+            adIndex++;
+
         }
 
-        if (position >= 0.50 && !html.includes("ADS2")) {
-            html += "ADS2\n";
-        }
-
-        if (position >= 0.75 && !html.includes("ADS3")) {
-            html += "ADS3\n";
-        }
-
-        if (wordCount > 400) {
-
-            if (position >= 0.35 && !html.includes("ADS4")) {
-                html += "ADS4\n";
-            }
-
-            if (position >= 0.65 && !html.includes("ADS5")) {
-                html += "ADS5\n";
-            }
-
-            if (position >= 0.85 && !html.includes("ADS6")) {
-                html += "ADS6\n";
-            }
-        }
     });
 
-    return html;
+    // Ako je ostao neki oglas, dodaj ga na kraj
+
+    while (adIndex < ads.length) {
+        html += ads[adIndex].marker + "\n\n";
+        adIndex++;
+    }
+
+    return html.trim();
 }
 
 
-/* ZAŠTITA HTML TEKSTA */
+/* =====================================
+   ZAŠTITA HTML-A
+===================================== */
+
 function escapeHTML(text) {
 
-    return text
+    return String(text)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
@@ -335,7 +686,10 @@ function escapeHTML(text) {
 }
 
 
-/* MGID OGLASI */
+/* =====================================
+   MGID OGLASI
+===================================== */
+
 function replaceAds(html) {
 
     const ads = {
@@ -357,110 +711,189 @@ function replaceAds(html) {
 
         ADS6: `<div data-type="_mgwidget" data-widget-id="2008634"></div>
 <script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>`
+
     };
 
-    Object.keys(ads).forEach(key => {
-
-        const regex = new RegExp(key, "g");
-
-        html = html.replace(regex, ads[key]);
-    });
-
-    return html;
+    return html.replace(
+        /\bADS[1-6]\b/g,
+        marker => ads[marker] || marker
+    );
 }
 
 
-/* GLAVNA FUNKCIJA */
+/* =====================================
+   STATUS
+===================================== */
+
+function updateStatus(message) {
+    document.getElementById("status").textContent = message;
+}
+
+
+/* =====================================
+   GLAVNA FUNKCIJA
+===================================== */
+
 async function extractArticle() {
 
-    const url = document.getElementById("articleUrl").value.trim();
-    const status = document.getElementById("status");
+    const input = document.getElementById("articleUrl");
     const button = document.getElementById("extractBtn");
     const result = document.getElementById("result");
 
-    if (!url) {
-        status.textContent = "Unesi URL članka.";
+    let url;
+
+    try {
+        url = normalizeURL(input.value);
+    } catch (error) {
+        updateStatus("Unesi ispravan URL članka.");
         return;
     }
 
     try {
 
         button.disabled = true;
-        status.textContent = "Preuzimam stranicu...";
         result.style.display = "none";
+
+        extractedTitle = "";
+        extractedText = "";
+        extractedImage = "";
+        extractedBlocks = [];
+
+        updateStatus("Preuzimam stranicu...");
 
         const html = await fetchHTML(url);
 
-        status.textContent = "Obrađujem tekst...";
+        updateStatus("Analiziram HTML članka...");
 
         const parser = new DOMParser();
-        const doc = parser.parseFromString(html, "text/html");
+
+        const doc = parser.parseFromString(
+            html,
+            "text/html"
+        );
 
         extractedTitle = getTitle(doc);
-        extractedImage = getImage(doc);
-        extractedText = extractContent(doc);
 
-        if (!extractedText || extractedText.length < 50) {
-            throw new Error("Tekst članka nije pronađen ili je prekratak.");
+        extractedImage = getImage(doc, url);
+
+        extractedText = extractContent(doc, url);
+
+        if (
+            !extractedText ||
+            extractedText.length < 50 ||
+            extractedBlocks.length === 0
+        ) {
+            throw new Error(
+                "Tekst članka nije pronađen ili je prekratak."
+            );
         }
 
-        const articleHTML = buildArticleHTML(extractedText);
+        const articleHTML = buildArticleHTML(
+            extractedBlocks
+        );
 
-        document.getElementById("articleTitle").textContent = extractedTitle;
+        document.getElementById(
+            "articleTitle"
+        ).textContent = extractedTitle;
 
-        const imageElement = document.getElementById("ogImage");
+        const imageElement = document.getElementById(
+            "ogImage"
+        );
 
         if (extractedImage) {
+
             imageElement.src = extractedImage;
             imageElement.style.display = "block";
+
         } else {
+
             imageElement.style.display = "none";
+
         }
 
-        document.getElementById("preview").textContent = extractedText;
-        document.getElementById("htmlOutput").innerHTML = articleHTML;
+        document.getElementById(
+            "preview"
+        ).textContent = extractedText;
+
+        document.getElementById(
+            "htmlOutput"
+        ).textContent = articleHTML;
 
         result.style.display = "block";
 
-        status.textContent =
+        const words = extractedText
+            .split(/\s+/)
+            .filter(Boolean).length;
+
+        updateStatus(
             "Uspješno! Izvučeno riječi: " +
-            extractedText.split(/\s+/).filter(Boolean).length;
+            words +
+            " | Blokova: " +
+            extractedBlocks.length
+        );
 
     } catch (error) {
 
-        status.textContent = "Greška: " + error.message;
+        updateStatus(
+            "Greška: " + error.message
+        );
+
         console.error(error);
 
     } finally {
 
         button.disabled = false;
+
     }
 }
 
 
-/* KOPIRANJE NASLOVA */
+/* =====================================
+   KOPIRANJE NASLOVA
+===================================== */
+
 async function copyTitle() {
 
     try {
-        await navigator.clipboard.writeText(extractedTitle);
+
+        await navigator.clipboard.writeText(
+            extractedTitle
+        );
+
         alert("Naslov je kopiran.");
+
     } catch (error) {
+
         alert("Kopiranje nije uspjelo.");
+
     }
 }
 
 
-/* KOPIRANJE HTML-A SA OGLASIMA */
+/* =====================================
+   KOPIRANJE HTML-A SA OGLASIMA
+===================================== */
+
 async function copyHTML() {
 
-    const html = document.getElementById("htmlOutput").innerHTML;
+    const html = document.getElementById(
+        "htmlOutput"
+    ).textContent;
+
     const finalHTML = replaceAds(html);
 
     try {
-        await navigator.clipboard.writeText(finalHTML);
-        alert("HTML sa oglasima je kopiran.");
+
+        await navigator.clipboard.writeText(
+            finalHTML
+        );
+
+        alert("HTML sa MGID oglasima je kopiran.");
+
     } catch (error) {
+
         alert("Kopiranje nije uspjelo.");
+
     }
 }
 
