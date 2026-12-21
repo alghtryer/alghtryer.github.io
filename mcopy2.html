@@ -1,0 +1,482 @@
+
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blogger HTML Splitter PRO</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+  font-family:Arial,sans-serif;
+  max-width:1000px;
+  margin:25px auto;
+  padding:15px;
+  background:#f4f5f7;
+  color:#222;
+}
+
+.card{
+  background:#fff;
+  padding:20px;
+  border-radius:12px;
+  margin-bottom:20px;
+  box-shadow:0 2px 8px #00000008;
+}
+
+h2,h3{margin-top:0}
+
+textarea{
+  width:100%;
+  min-height:350px;
+  padding:14px;
+  border:1px solid #ddd;
+  border-radius:8px;
+  font:13px monospace;
+  resize:vertical;
+  line-height:1.5;
+}
+
+button,select{
+  padding:12px 17px;
+  border:0;
+  border-radius:7px;
+  cursor:pointer;
+  font-size:14px;
+}
+
+button{
+  background:#1877f2;
+  color:white;
+}
+
+button.secondary{
+  background:#eee;
+  color:#222;
+}
+
+.controls{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  align-items:center;
+  margin-top:15px;
+}
+
+.info{
+  color:#666;
+  font-size:13px;
+}
+
+.part{
+  padding:15px;
+  border:1px solid #ddd;
+  border-radius:8px;
+  margin-top:15px;
+}
+
+.part textarea{
+  min-height:140px;
+}
+
+.hidden{display:none}
+
+.success{
+  color:#16803c;
+  font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<h2>Blogger HTML Splitter PRO</h2>
+
+<p>Zalijepi kompletan HTML kod članka iz Bloggera.</p>
+
+<textarea id="source" placeholder="Zalijepi HTML kod članka ovdje..."></textarea>
+
+<div class="controls">
+
+<label for="number">Broj dijelova:</label>
+
+<select id="number">
+<option value="2">2 dijela</option>
+<option value="3" selected>3 dijela</option>
+<option value="4">4 dijela</option>
+<option value="5">5 dijelova</option>
+</select>
+
+<button onclick="generate()">Podijeli HTML</button>
+
+<button class="secondary" onclick="clearAll()">Obriši</button>
+
+</div>
+
+<p class="info" id="status">Čeka se HTML kod...</p>
+
+</div>
+
+<div class="card hidden" id="results">
+
+<h3>Rezultat podjele</h3>
+
+<p class="info" id="stats"></p>
+
+<div id="preview"></div>
+
+</div>
+
+<div class="card hidden" id="outputBox">
+
+<h3>Gotov HTML kod za Blogger</h3>
+
+<textarea id="output" readonly></textarea>
+
+<div class="controls">
+<button onclick="copyOutput()">Kopiraj kompletan HTML</button>
+</div>
+
+</div>
+
+<script>
+
+let finalParts = [];
+let wrapperTag = null;
+let wrapperAttributes = [];
+
+// Prepoznavanje oglasnih i drugih posebnih elemenata
+function isProtected(node){
+
+  if(node.nodeType !== 1) return false;
+
+  if([
+    "SCRIPT",
+    "IFRAME",
+    "INS",
+    "OBJECT",
+    "EMBED"
+  ].includes(node.tagName)){
+    return true;
+  }
+
+  let attributes = Array.from(node.attributes)
+    .map(a => a.name + " " + a.value)
+    .join(" ");
+
+  return /mgid|adsbygoogle|google_ad|ad-slot|advert|sponsor|taboola|outbrain|ad-container/i.test(attributes);
+}
+
+// Brojanje riječi
+function getWeight(node){
+
+  if(node.nodeType === 8) return 0;
+
+  if(node.nodeType === 3){
+    return node.textContent.trim().split(/\s+/)
+      .filter(Boolean).length;
+  }
+
+  if(isProtected(node)) return 0;
+
+  return node.textContent.trim().split(/\s+/)
+    .filter(Boolean).length;
+}
+
+// Čuvanje HTML elementa
+function serialize(node){
+
+  let box = document.createElement("div");
+  box.appendChild(node.cloneNode(true));
+
+  return box.innerHTML;
+}
+
+// Parsiranje HTML sadržaja
+function parseHTML(source){
+
+  let parser = new DOMParser();
+
+  let doc = parser.parseFromString(source, "text/html");
+
+  let nodes = Array.from(doc.body.childNodes);
+
+  wrapperTag = null;
+  wrapperAttributes = [];
+
+  // Prepoznaje jedan glavni wrapper
+  if(
+    nodes.length === 1 &&
+    nodes[0].nodeType === 1 &&
+    ["DIV","ARTICLE","SECTION"].includes(nodes[0].tagName)
+  ){
+
+    let wrapper = nodes[0];
+
+    wrapperTag = wrapper.tagName.toLowerCase();
+
+    wrapperAttributes = Array.from(wrapper.attributes)
+      .map(a => [a.name, a.value]);
+
+    nodes = Array.from(wrapper.childNodes);
+  }
+
+  return nodes;
+}
+
+// Algoritam podjele
+function splitBlocks(nodes, number){
+
+  let weights = nodes.map(node => {
+    return Math.max(getWeight(node), 1);
+  });
+
+  let parts = [];
+  let start = 0;
+
+  for(let i = 0; i < number; i++){
+
+    let remainingParts = number - i;
+
+    if(i === number - 1){
+      parts.push(nodes.slice(start));
+      break;
+    }
+
+    let remainingWeight = weights
+      .slice(start)
+      .reduce((a,b) => a+b, 0);
+
+    let target = remainingWeight / remainingParts;
+
+    let group = [];
+    let groupWeight = 0;
+
+    while(start < nodes.length){
+
+      let remainingNodes = nodes.length - start;
+
+      if(remainingNodes <= remainingParts - 1){
+        break;
+      }
+
+      let nextWeight = weights[start];
+
+      if(
+        group.length > 0 &&
+        Math.abs(groupWeight - target) <=
+        Math.abs(groupWeight + nextWeight - target)
+      ){
+        break;
+      }
+
+      group.push(nodes[start]);
+
+      groupWeight += nextWeight;
+      start++;
+
+      if(groupWeight >= target){
+        break;
+      }
+
+    }
+
+    parts.push(group);
+
+  }
+
+  return parts;
+}
+
+// Vraćanje originalnog wrappera
+function makeWrapper(content){
+
+  if(!wrapperTag) return content;
+
+  let attrs = wrapperAttributes.map(a => {
+
+    return a[0] + '="' +
+      a[1]
+        .replace(/&/g,"&amp;")
+        .replace(/"/g,"&quot;") +
+      '"';
+
+  }).join(" ");
+
+  return "<" + wrapperTag + " " + attrs + ">" +
+    content +
+    "</" + wrapperTag + ">";
+
+}
+
+// Izrada HTML koda za Blogger
+// CSS, navigacija i JavaScript nalaze se u Blogger temi.
+function buildOutput(parts){
+
+  let pages = parts.map((nodes,index) => {
+
+    let content = nodes.map(serialize).join("");
+
+    return `
+<div class="ajax-article-page" data-page="${index+1}">
+${makeWrapper(content)}
+</div>`;
+
+  }).join("\n");
+
+  return `
+<!-- BLOGGER AJAX ARTICLE SPLITTER -->
+<!-- Navigacija i stilovi automatski se dodaju iz Blogger teme -->
+
+${pages}
+
+<!-- END BLOGGER AJAX ARTICLE SPLITTER -->
+`;
+
+}
+
+// Glavna funkcija
+function generate(){
+
+  let source = document.getElementById("source").value.trim();
+
+  let number = parseInt(
+    document.getElementById("number").value
+  );
+
+  if(!source){
+
+    alert("Zalijepi HTML kod članka.");
+    return;
+
+  }
+
+  try{
+
+    let nodes = parseHTML(source);
+
+    if(nodes.length < number){
+
+      alert(
+        "Nema dovoljno HTML blokova za izabrani broj dijelova."
+      );
+
+      return;
+
+    }
+
+    finalParts = splitBlocks(nodes, number);
+
+    let preview = document.getElementById("preview");
+
+    preview.innerHTML = "";
+
+    let totalWords = 0;
+
+    finalParts.forEach((part,index) => {
+
+      let html = part.map(serialize).join("");
+
+      let words = part.reduce(
+        (sum,node) => sum + getWeight(node),
+        0
+      );
+
+      totalWords += words;
+
+      let div = document.createElement("div");
+
+      div.className = "part";
+
+      let title = document.createElement("h4");
+
+      title.textContent =
+        "Dio " + (index+1) + " — " + words + " riječi";
+
+      let textarea = document.createElement("textarea");
+
+      textarea.readOnly = true;
+      textarea.value = html;
+
+      div.appendChild(title);
+      div.appendChild(textarea);
+
+      preview.appendChild(div);
+
+    });
+
+    document.getElementById("stats").textContent =
+      "Ukupno: " + totalWords +
+      " riječi | Dijelova: " + number +
+      " | HTML elemenata: " + nodes.length;
+
+    document.getElementById("output").value =
+      buildOutput(finalParts);
+
+    document.getElementById("results")
+      .classList.remove("hidden");
+
+    document.getElementById("outputBox")
+      .classList.remove("hidden");
+
+    document.getElementById("status").textContent =
+      "HTML uspješno analiziran i podijeljen.";
+
+    document.getElementById("status").className = "info success";
+
+  }catch(error){
+
+    alert("Greška pri obradi HTML koda: " + error.message);
+
+  }
+
+}
+
+// Kopiranje
+function copyOutput(){
+
+  let output = document.getElementById("output");
+
+  navigator.clipboard.writeText(output.value)
+    .then(() => alert("HTML kod je kopiran!"))
+    .catch(() => {
+
+      output.select();
+      document.execCommand("copy");
+
+    });
+
+}
+
+// Brisanje
+function clearAll(){
+
+  document.getElementById("source").value = "";
+
+  document.getElementById("preview").innerHTML = "";
+
+  document.getElementById("output").value = "";
+
+  document.getElementById("results")
+    .classList.add("hidden");
+
+  document.getElementById("outputBox")
+    .classList.add("hidden");
+
+  document.getElementById("status").textContent =
+    "Čeka se HTML kod...";
+
+  document.getElementById("status").className = "info";
+
+  finalParts = [];
+
+}
+
+</script>
+
+</body>
+</html>
