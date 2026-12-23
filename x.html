@@ -1,0 +1,775 @@
+
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Text & OG Extractor PRO v2</title>
+
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;max-width:1000px;margin:auto;padding:20px;background:#f1f4f9;color:#1e293b}
+.card{background:#fff;padding:24px;border-radius:16px;box-shadow:0 5px 25px rgba(15,23,42,.06);margin-top:20px;border:1px solid #e8edf4}
+.header{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.logo{width:48px;height:48px;background:#e9efff;color:#315bea;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:bold;flex-shrink:0}
+.header h2{margin:0;font-size:22px}
+.header p{margin:5px 0 0;font-size:13px;color:#8490a3}
+input,button{width:100%;padding:13px 15px;margin-top:10px;font-size:15px;border-radius:9px;border:1px solid #dce2eb;font-family:inherit}
+input:focus{outline:none;border-color:#5278ed;box-shadow:0 0 0 3px rgba(82,120,237,.10)}
+button{cursor:pointer;font-weight:bold;transition:.2s}
+button:disabled{opacity:.65;cursor:wait}
+.loadBtn{background:#315bea;color:#fff;border:none;padding:15px;font-size:16px}
+.loadBtn:hover:not(:disabled){background:#2449ce}
+.copyBtn{background:#202c40;color:#fff;border:none;margin-top:10px;padding:13px}
+.copyBtn:hover{background:#334766}
+.label{font-weight:bold;margin-top:18px;display:block;font-size:14px}
+.preview{border:1px solid #e1e6ee;padding:16px;border-radius:10px;margin-top:10px;line-height:1.7;background:#fafbfd;white-space:normal;overflow-wrap:anywhere}
+.loading-box{display:none;margin-top:20px;padding:18px;background:#f0f5ff;border:1px solid #dce7ff;border-radius:12px}
+.loading-top{display:flex;align-items:center;gap:12px}
+.spinner{width:26px;height:26px;border:3px solid #d5e1ff;border-top-color:#315bea;border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-title{font-weight:bold;color:#315bea;font-size:14px}
+.loading-text{font-size:13px;color:#718096;margin-top:4px}
+.progress-track{height:6px;background:#dce6fa;border-radius:20px;overflow:hidden;margin-top:15px}
+.progress-bar{height:100%;width:35%;background:#315bea;border-radius:20px;animation:progress 1.5s ease-in-out infinite}
+@keyframes progress{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+#status{margin-top:20px}
+.success-box{background:#f0faf5;border:1px solid #cceedd;border-radius:13px;padding:18px}
+.success-title{display:flex;align-items:center;gap:10px;color:#15804a;font-size:17px;font-weight:bold;margin-bottom:16px}
+.success-icon{width:30px;height:30px;border-radius:50%;background:#d6f5e3;display:flex;align-items:center;justify-content:center;font-size:18px}
+.stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:#fff;border:1px solid #e1eee7;border-radius:10px;padding:15px}
+.stat-number{font-size:26px;font-weight:bold;color:#24344d;margin-bottom:5px}
+.stat-label{font-size:12px;color:#8490a0}
+.success-extra{font-size:13px;color:#64748b;margin-top:14px;line-height:1.7}
+.error-box{background:#fff1f1;color:#c53030;border:1px solid #ffd5d5;padding:15px;border-radius:10px;font-size:14px}
+.result-heading{font-size:17px;font-weight:bold;margin-bottom:16px}
+.result-info{font-size:13px;color:#8490a0;margin-top:6px;line-height:1.6}
+#result img{border-radius:10px;margin-top:10px}
+@media(max-width:600px){
+body{padding:12px}
+.card{padding:17px;border-radius:13px}
+.header h2{font-size:19px}
+.stat{padding:12px}
+.stat-number{font-size:23px}
+.stats-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+
+<body>
+<div class="card">
+
+<div class="header">
+<div class="logo">URL</div>
+<div>
+<h2>URL Extractor PRO</h2>
+<p>Blogger Clean BR + MGID Ads</p>
+</div>
+</div>
+
+<input id="urlInput" placeholder="Zalijepi URL članka..." type="url">
+
+<button id="loadButton" class="loadBtn" onclick="loadData()">
+Učitaj sadržaj
+</button>
+
+<div id="loadingBox" class="loading-box">
+<div class="loading-top">
+<div class="spinner"></div>
+<div>
+<div class="loading-title">Obrada članka...</div>
+<div id="loadingText" class="loading-text">Priprema za preuzimanje...</div>
+</div>
+</div>
+<div class="progress-track"><div class="progress-bar"></div></div>
+</div>
+
+<div id="status"></div>
+<div id="result"></div>
+
+</div>
+
+<script>
+
+// ========================
+// FETCH
+// ========================
+
+async function fetchHTML(url){
+
+const proxies = [
+u => `https://proxy.cors.dev/${u}`,
+u => `https://proxy.corsfix.com/?url=${encodeURIComponent(u)}`,
+u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
+u => `https://cors.isomorphic-git.org/${u}`,
+u => `https://corsproxy.org/?${encodeURIComponent(u)}`,
+u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`,
+u => `https://thingproxy.freeboard.io/fetch/${u}`,
+u => `https://cors-anywhere.herokuapp.com/${u}`,
+u => `https://cors.eu.org/${u}`,
+u => `https://proxy.cors.sh/${u}`,
+u => `https://test.cors.workers.dev/?${u}`,
+u => `https://corsproxy.github.io/?${encodeURIComponent(u)}`,
+u => `https://cors-proxy.htmldriven.com/?url=${encodeURIComponent(u)}`,
+u => `https://cors-anywhere.azm.workers.dev/${u}`
+];
+
+for(const p of proxies){
+try{
+const r=await fetch(p(url),{cache:"no-store"});
+if(!r.ok) continue;
+const t=await r.text();
+if(t && t.length>800 && !t.includes('"contents":null')){
+return t;
+}
+}catch(e){}
+}
+
+throw new Error("Nije moguće preuzeti stranicu: "+url);
+}
+
+
+// ========================
+// URL HELPERS
+// ========================
+
+function normalizeURL(url){
+const u=new URL(url);
+u.hash="";
+return u.href;
+}
+
+
+// ========================
+// FIND PAGINATION LINKS
+// ========================
+
+function findPageLinks(doc,baseURL){
+
+const pages={};
+
+const selectors=[
+'.page-links a','.pagination a','.post-pagination a',
+'.pagination-pages a','.wp-pagenavi a','.nav-links a',
+'.pager a','.pages a','a[rel="next"]'
+];
+
+const anchors=new Set();
+
+selectors.forEach(selector=>{
+doc.querySelectorAll(selector).forEach(a=>anchors.add(a));
+});
+
+doc.querySelectorAll('a[href]').forEach(a=>anchors.add(a));
+
+anchors.forEach(a=>{
+try{
+const href=new URL(a.getAttribute('href'),baseURL);
+if(href.origin!==new URL(baseURL).origin) return;
+
+const text=(a.innerText || a.textContent || '').trim();
+const aria=a.getAttribute('aria-label') || '';
+const title=a.getAttribute('title') || '';
+const label=(text+' '+aria+' '+title).trim();
+
+if(a.rel==='next' || /^(next|next page|sljedeća|dalje|»|›|→)$/i.test(label)){
+pages.next=href.href;
+}
+
+const match=label.match(/^([1-9]|10)$/);
+if(match){
+const number=parseInt(match[1]);
+if(number>=2 && number<=10) pages[number]=href.href;
+}
+}catch(e){}
+});
+
+return pages;
+}
+
+
+// ========================
+// CLEAN CONTENT
+// ========================
+
+function cleanContent(container){
+
+container.querySelectorAll('script,style,iframe,ins,.adsbygoogle').forEach(e=>e.remove());
+
+container.querySelectorAll(
+'.read-also,.readalso,.read-also-widget,.read-also-posts,'+
+'.related-posts,.related-post,.related,.recommended-posts,'+
+'.recommended-post,.you-may-also-like,.popular-posts,.tn-readmore,'+
+'[class*="read-also"],[id*="read-also"],[class*="related-post"],'+
+'[id*="related-post"],.pagination,.page-links,.post-pagination,'+
+'.pagination-pages,.wp-pagenavi,.nav-links,.pager,.pages'
+).forEach(el=>el.remove());
+
+container.querySelectorAll('a').forEach(a=>{
+const txt=(a.innerText || a.textContent || '').trim().toLowerCase().replace(/\s+/g,' ');
+if(
+/^(next page|previous page|next|previous|sljedeća|prethodna|dalje|›|»|→|‹)$/i.test(txt) ||
+/continue reading\s*:?\s*page\s*\d+\s*of\s*\d+/i.test(txt)
+){
+a.remove();
+}
+});
+
+container.querySelectorAll('span,small,strong,b,p').forEach(el=>{
+const txt=(el.innerText || el.textContent || '').trim().toLowerCase().replace(/\s+/g,' ');
+if(
+/continue reading\s*:?\s*page\s*\d+\s*of\s*\d+/i.test(txt) ||
+/^(next page|previous page|next|previous|sljedeća|prethodna|dalje)$/i.test(txt) ||
+/^page\s*\d+\s*of\s*\d+$/i.test(txt)
+){
+el.remove();
+return;
+}
+if(/^[0-9\s]+$/.test(txt) && txt.length<30 && el.querySelectorAll('a').length>0){
+el.remove();
+}
+});
+
+container.querySelectorAll('*').forEach(el=>{
+const txt=(el.innerText || el.textContent || '').trim().toLowerCase().replace(/\s+/g,' ');
+
+if(
+txt==='read also' ||
+txt==='disclaimer' ||
+txt.includes('this content is intended for entertainment purposes only and is not based on real events') ||
+txt==='related' ||
+txt==='recommended' ||
+txt==='you may also like' ||
+txt==='slični' ||
+txt==='preporučeno'
+){
+el.remove();
+}
+});
+
+container.querySelectorAll('p,div,span').forEach(el=>{
+if(!el.innerText.trim()) el.remove();
+});
+
+return container.innerText || "";
+}
+
+
+// ========================
+// CONTENT EXTRACTOR
+// ========================
+
+function extractContent(doc){
+
+let contentDiv=
+doc.querySelector('.post-body.entry-content.float-container') ||
+doc.querySelector('.post-body') ||
+doc.querySelector('.entry-content') ||
+doc.querySelector('article');
+
+if(!contentDiv) return "";
+
+const container=document.createElement("div");
+container.innerHTML=contentDiv.innerHTML;
+
+return cleanContent(container);
+}
+
+
+// ========================
+// MULTI PAGE EXTRACTOR
+// ========================
+
+async function extractAllPages(startURL){
+
+const pageTexts=[];
+const visited=new Set();
+
+let currentURL=normalizeURL(startURL);
+let pageNumber=1;
+let ogTitle="";
+let ogImage="";
+
+while(pageNumber<=10){
+
+const normalized=normalizeURL(currentURL);
+if(visited.has(normalized)) break;
+visited.add(normalized);
+
+document.getElementById("loadingText").innerText=
+`Preuzimam izvornu stranicu ${pageNumber}/10...`;
+
+document.getElementById("status").innerHTML=
+`<div style="font-size:13px;color:#64748b;">Preuzimam izvornu stranicu ${pageNumber}...</div>`;
+
+const html=await fetchHTML(currentURL);
+const doc=new DOMParser().parseFromString(html,'text/html');
+
+if(pageNumber===1){
+ogTitle=
+doc.querySelector('meta[property="og:title"]')?.content ||
+doc.title || '';
+
+ogTitle=ogTitle.replace(/\s*-\s*Daily News\s*/gi,'').trim();
+
+ogImage=
+doc.querySelector('meta[property="og:image"]')?.content || '';
+}
+
+const text=extractContent(doc);
+
+if(!text.trim()){
+throw new Error(`Tekst nije pronađen na stranici ${pageNumber}.`);
+}
+
+let cleanText=text.trim();
+
+if(ogTitle){
+const titleEscaped=ogTitle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+cleanText=cleanText.replace(new RegExp('^'+titleEscaped+'\\s*','i'),'');
+}
+
+pageTexts.push(cleanText);
+
+const pageLinks=findPageLinks(doc,currentURL);
+
+pageNumber++;
+
+if(pageNumber>10) break;
+
+let nextURL=pageLinks[pageNumber];
+if(!nextURL) nextURL=pageLinks.next;
+if(!nextURL) break;
+
+currentURL=nextURL;
+}
+
+return {
+title:ogTitle,
+image:ogImage,
+text:pageTexts.join("\n\n"),
+pages:pageTexts.length
+};
+}
+
+
+// ========================
+// SMART AD DISTRIBUTION
+// ========================
+
+function countWords(text){
+return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+
+// Pronalazi najbliže mjesto za reklamu prema broju riječi.
+// Reklama se ubacuje između tekstualnih blokova,
+// a ne unutar rečenice.
+
+function findSmartAdPositions(lines,adCount){
+
+const wordCounts=lines.map(line=>countWords(line));
+const totalWords=wordCounts.reduce((sum,n)=>sum+n,0);
+
+const positions=[];
+let cumulative=0;
+
+const boundaries=[0];
+
+for(let i=0;i<wordCounts.length;i++){
+cumulative+=wordCounts[i];
+boundaries.push(cumulative);
+}
+
+const minGap=Math.max(
+40,
+Math.min(180,Math.floor(totalWords/(adCount+1)*0.55))
+);
+
+for(let adIndex=0;adIndex<adCount;adIndex++){
+
+const target=totalWords*(adIndex+1)/(adCount+1);
+
+let bestPosition=-1;
+let bestDistance=Infinity;
+
+for(let i=1;i<lines.length;i++){
+
+const currentWords=boundaries[i];
+
+if(currentWords<=0 || currentWords>=totalWords) continue;
+
+const tooClose=positions.some(existing=>
+Math.abs(existing.words-currentWords)<minGap
+);
+
+if(tooClose) continue;
+
+const distance=Math.abs(currentWords-target);
+
+if(distance<bestDistance){
+bestDistance=distance;
+bestPosition=i;
+}
+}
+
+// Ako zbog kratkog teksta nema dovoljno mjesta,
+// bira najbližu dostupnu granicu bez forsiranja početka/kraja.
+
+if(bestPosition===-1){
+for(let i=1;i<lines.length;i++){
+
+const currentWords=boundaries[i];
+if(currentWords<=0 || currentWords>=totalWords) continue;
+
+const alreadyUsed=positions.some(existing=>existing.index===i);
+if(alreadyUsed) continue;
+
+const distance=Math.abs(currentWords-target);
+
+if(distance<bestDistance){
+bestDistance=distance;
+bestPosition=i;
+}
+}
+}
+
+if(bestPosition!==-1){
+positions.push({
+index:bestPosition,
+words:boundaries[bestPosition]
+});
+}
+}
+
+return positions.sort((a,b)=>b.index-a.index);
+}
+
+
+// ========================
+// BLOGGER HTML BUILDER
+// ========================
+
+function buildBloggerHTML(text){
+
+let lines=text
+.replace(/\r/g,"")
+.split("\n")
+.map(t=>t.trim())
+.filter(t=>t.length>0);
+
+const wordCount=countWords(text);
+
+// Broj reklama prema dužini članka:
+// 3 reklamna mjesta do 1800 riječi
+// 6 reklamnih mjesta iznad 1800 riječi
+
+const ads=["ADS1","ADS2","ADS3"];
+
+if(wordCount>1800){
+ads.push("ADS4","ADS5","ADS6");
+}
+
+// Pametno određivanje pozicija prema riječima
+const positions=findSmartAdPositions(lines,ads.length);
+
+// Umetanje od kraja prema početku da se indeksi ne pomjere
+positions.forEach((position,index)=>{
+lines.splice(position.index,0,ads[index]);
+});
+
+// Slika koja se automatski dodaje na početak članka
+const openingImage=`
+<div class="separator" style="clear: both; text-align: center;">
+<a href="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhhwVgNaqnfzxZ3uO1zdEFfaxvJXg5c1oMkTRfr0og-WWj9hBRt4MXXZnE2M75PVrsSvfN0rCBWOxIXJAaYgEed75p8mK3cI3Pw9ADTgGRLVPpYM4eu1Y-kpi3BZTn6hT-U1m-evXPWqQ9Rx5hg4oENkFw9sP_ABUDcs2LqdFpjnkW7KjSDDUaAL-l56w/s1600/Gemini_Generated_Image_yleseiyleseiyles.jpg" style="margin-left: 1em; margin-right: 1em;">
+<img alt="" data-original-height="752" data-original-width="1424" height="338" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhhwVgNaqnfzxZ3uO1zdEFfaxvJXg5c1oMkTRfr0og-WWj9hBRt4MXXZnE2M75PVrsSvfN0rCBWOxIXJAaYgEed75p8mK3cI3Pw9ADTgGRLVPpYM4eu1Y-kpi3BZTn6hT-U1m-evXPWqQ9Rx5hg4oENkFw9sP_ABUDcs2LqdFpjnkW7KjSDDUaAL-l56w/w640-h338/Gemini_Generated_Image_yleseiyleseiyles.jpg" width="640" />
+</a>
+</div>
+<br />
+`;
+
+return `
+<div style="font-family:Verdana;">
+${openingImage}
+${lines.join("<br><br>")}
+</div>
+`;
+}
+
+
+// ========================
+// LOAD DATA
+// ========================
+
+let postCounter=0;
+
+async function loadData(){
+
+const result=document.getElementById("result");
+const status=document.getElementById("status");
+const loading=document.getElementById("loadingBox");
+
+result.innerHTML="";
+status.innerHTML="";
+
+const url=document.getElementById("urlInput").value.trim();
+
+if(!url) return alert("Unesi URL");
+
+try{
+const parsedURL=new URL(url);
+if(!["http:","https:"].includes(parsedURL.protocol)){
+throw new Error();
+}
+}catch(e){
+return alert("Unesi ispravan URL.");
+}
+
+const button=document.getElementById("loadButton");
+
+button.disabled=true;
+button.innerHTML=
+'<span class="spinner" style="display:inline-block;vertical-align:middle;width:17px;height:17px;border-width:2px;margin-right:8px;"></span> Učitavanje...';
+
+loading.style.display="block";
+
+document.getElementById("loadingText").innerText="Pokrećem preuzimanje...";
+
+try{
+
+const data=await extractAllPages(url);
+
+document.getElementById("loadingText").innerText=
+"Obrađujem tekst i pametno raspoređujem reklame...";
+
+const finalHTML=buildBloggerHTML(data.text);
+
+const wordCount=countWords(data.text);
+const adCount=(finalHTML.match(/ADS[1-6]/g)||[]).length;
+
+showResult(data,finalHTML,wordCount,adCount);
+
+status.innerHTML=`
+<div class="success-box">
+<div class="success-title">
+<div class="success-icon">✓</div>
+Završeno!
+</div>
+
+<div class="stats-grid">
+<div class="stat">
+<div class="stat-number">${wordCount.toLocaleString('bs-BA')}</div>
+<div class="stat-label">Ukupno riječi</div>
+</div>
+
+<div class="stat">
+<div class="stat-number">${adCount}</div>
+<div class="stat-label">MGID reklama</div>
+</div>
+
+<div class="stat">
+<div class="stat-number">${data.pages}</div>
+<div class="stat-label">Izvornih stranica</div>
+</div>
+</div>
+
+<div class="success-extra">
+✓ Sadržaj je uspješno preuzet.<br>
+✓ Tekst je očišćen i obrađen.<br>
+✓ Reklame su raspoređene prema broju riječi.<br>
+✓ Naslovna slika je dodana na početak HTML-a.
+</div>
+</div>
+`;
+
+loading.style.display="none";
+
+}catch(e){
+
+status.innerHTML=`
+<div class="error-box">
+<strong>Greška!</strong><br><br>
+${escapeHTML(e.message)}
+</div>
+`;
+
+console.error(e);
+
+}finally{
+
+button.disabled=false;
+button.innerHTML="Učitaj sadržaj";
+loading.style.display="none";
+
+}
+}
+
+
+// ========================
+// DISPLAY RESULT
+// ========================
+
+function showResult(data,finalHTML,wordCount,adCount){
+
+const box=document.createElement("div");
+box.className="result-card";
+
+const previewID=`preview-${postCounter}`;
+const titleID=`title-${postCounter}`;
+
+postCounter++;
+
+box.innerHTML=`
+<div class="result-heading">Rezultat obrade</div>
+
+<span class="label">OG Naslov:</span>
+<input id="${titleID}" readonly>
+
+<button class="copyBtn" onclick="copyTitle('${titleID}')">
+Kopiraj naslov
+</button>
+
+<span class="label">OG Slika:</span>
+
+${data.image?
+`<img src="${escapeHTML(data.image)}" style="max-width:100%">`:
+'<div style="color:#999;font-size:13px;margin-top:8px;">OG slika nije pronađena.</div>'}
+
+<span class="label">Preview:</span>
+
+<div class="result-info">
+${wordCount.toLocaleString('bs-BA')} riječi | ${adCount} MGID reklama
+</div>
+
+<div class="preview" id="${previewID}"></div>
+
+<button class="copyBtn" onclick="copyHTML('${previewID}')">
+Kopiraj kompletan HTML
+</button>
+`;
+
+document.getElementById("result").appendChild(box);
+document.getElementById(titleID).value=data.title;
+document.getElementById(previewID).innerHTML=finalHTML;
+}
+
+
+// ========================
+// HTML ESCAPE
+// ========================
+
+function escapeHTML(str){
+
+return String(str).replace(/[&<>"']/g,char=>({
+'&':'&amp;',
+'<':'&lt;',
+'>':'&gt;',
+'"':'&quot;',
+"'":'&#39;'
+}[char]));
+
+}
+
+
+// ========================
+// MGID ADS REPLACEMENT
+// ORIGINALNI WIDGET ID-JEVI
+// ========================
+
+function replaceAds(html){
+
+var preText='';
+
+var ads1=preText+
+'<!-- MGID New Composite Start -->\n'+
+'<div data-type="_mgwidget" data-widget-id="1113798"></div>\n'+
+'<script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>\n'+
+'<!-- MGID New Composite End -->';
+
+var ads2=preText+
+'<!-- MGID New Composite Start 2-->\n'+
+'<div data-type="_mgwidget" data-widget-id="1674325"></div>\n'+
+'<script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>\n'+
+'<!-- MGID New Composite End 2-->';
+
+var ads3=preText+
+'<!-- MGID Widget_For_Long_Text-->\n'+
+'<div data-type="_mgwidget" data-widget-id="1689711"></div>\n'+
+'<script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>\n'+
+'<!-- MGID Widget_For_Long_Text-->';
+
+var ads6=preText+
+'<div data-type="_mgwidget" data-widget-id="2008634"></div>\n'+
+'<script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>';
+
+var ads5=preText+
+'<div data-type="_mgwidget" data-widget-id="2008641"></div>\n'+
+'<script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>';
+
+var ads4=preText+
+'<div data-type="_mgwidget" data-widget-id="2008645"></div>\n'+
+'<script>(function(w,q){w[q]=w[q]||[];w[q].push(["_mgc.load"])})(window,"_mgq");<\/script>';
+
+html=html.split("ADS1").join(ads1);
+html=html.split("ADS2").join(ads2);
+html=html.split("ADS3").join(ads3);
+html=html.split("ADS4").join(ads4);
+html=html.split("ADS5").join(ads5);
+html=html.split("ADS6").join(ads6);
+
+return html;
+}
+
+
+// ========================
+// COPY TITLE
+// ========================
+
+function copyTitle(id){
+
+const title=document.getElementById(id).value;
+
+navigator.clipboard.writeText(title)
+.then(()=>alert("Naslov je kopiran!"))
+.catch(()=>{
+const el=document.getElementById(id);
+el.select();
+document.execCommand("copy");
+alert("Naslov je kopiran!");
+});
+
+}
+
+
+// ========================
+// COPY HTML
+// ========================
+
+function copyHTML(id){
+
+const el=document.getElementById(id);
+const html=replaceAds(el.innerHTML);
+
+navigator.clipboard.writeText(html)
+.then(()=>alert("Kompletan Blogger HTML sa MGID reklamama je kopiran!"))
+.catch(()=>{
+
+const textarea=document.createElement("textarea");
+textarea.value=html;
+document.body.appendChild(textarea);
+textarea.select();
+document.execCommand("copy");
+textarea.remove();
+
+alert("HTML kod je kopiran!");
+
+});
+
+}
+
+</script>
+</body>
+</html>
