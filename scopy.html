@@ -100,7 +100,6 @@ background:#fafafa;
 .page-preview h4{
 margin:0 0 8px;
 }
-
 </style>
 </head>
 
@@ -137,7 +136,8 @@ Broj stranica za Blogger:
 
 <div style="font-size:13px;color:#666;margin-top:8px;">
 Tekst će biti automatski podijeljen prema broju riječi.
-Reklame će biti ravnomjerno raspoređene kroz sve stranice.
+MGID reklame se raspoređuju prema dužini teksta i broju pasusa.
+Naslovna slika se automatski dodaje na prvu stranicu.
 </div>
 
 </div>
@@ -155,6 +155,26 @@ Reklame će biti ravnomjerno raspoređene kroz sve stranice.
 
 let postCounter=0;
 let lastGeneratedHTML="";
+
+
+// ========================
+// NASLOVNA SLIKA
+// ========================
+
+const ARTICLE_IMAGE = `
+<div class="separator" style="clear:both;text-align:center;margin:0 auto 20px;">
+<a href="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhhwVgNaqnfzxZ3uO1zdEFfaxvJXg5c1oMkTRfr0og-WWj9hBRt4MXXZnE2M75PVrsSvfN0rCBWOxIXJAaYgEed75p8mK3cI3Pw9ADTgGRLVPpYM4eu1Y-kpi3BZTn6hT-U1m-evXPWqQ9Rx5hg4oENkFw9sP_ABUDcs2LqdFpjnkW7KjSDDUaAL-l56w/s1600/Gemini_Generated_Image_yleseiyleseiyles.jpg">
+<img
+src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhhwVgNaqnfzxZ3uO1zdEFfaxvJXg5c1oMkTRfr0og-WWj9hBRt4MXXZnE2M75PVrsSvfN0rCBWOxIXJAaYgEed75p8mK3cI3Pw9ADTgGRLVPpYM4eu1Y-kpi3BZTn6hT-U1m-evXPWqQ9Rx5hg4oENkFw9sP_ABUDcs2LqdFpjnkW7KjSDDUaAL-l56w/w640-h338/Gemini_Generated_Image_yleseiyleseiyles.jpg"
+alt=""
+data-original-height="752"
+data-original-width="1424"
+style="width:100%;max-width:640px;height:auto;display:block;margin:auto;"
+/>
+</a>
+</div>
+<br>
+`;
 
 
 // ========================
@@ -196,7 +216,6 @@ const t=await r.text();
 
 if(t && t.length>800 && !t.includes('"contents":null')){
 
-// Podrška za AllOrigins JSON odgovor
 try{
 
 const json=JSON.parse(t);
@@ -312,14 +331,9 @@ return pages;
 
 function cleanContent(container){
 
-// Uklanjanje tehničkih elemenata
-
 container.querySelectorAll(
 'script,style,iframe,ins,.adsbygoogle'
 ).forEach(e=>e.remove());
-
-
-// Uklanjanje Read Also i related widgeta
 
 container.querySelectorAll(
 '.read-also,'+
@@ -348,9 +362,6 @@ container.querySelectorAll(
 '.pages'
 ).forEach(el=>el.remove());
 
-
-// Uklanjanje navigacijskih linkova
-
 container.querySelectorAll('a').forEach(a=>{
 
 const txt=(a.innerText || a.textContent || '')
@@ -366,9 +377,6 @@ a.remove();
 }
 
 });
-
-
-// Uklanjanje malih elemenata paginacije
 
 container.querySelectorAll('span,small,strong,b,p').forEach(el=>{
 
@@ -396,9 +404,6 @@ el.remove();
 
 });
 
-
-// Uklanjanje ostalih nepotrebnih elemenata
-
 container.querySelectorAll('*').forEach(el=>{
 
 const txt=(el.innerText || el.textContent || '')
@@ -406,12 +411,12 @@ const txt=(el.innerText || el.textContent || '')
 .toLowerCase()
 .replace(/\s+/g,' ');
 
-if(txt === 'read also'){
+if(txt==='read also'){
 el.remove();
 return;
 }
 
-if(txt === 'disclaimer'){
+if(txt==='disclaimer'){
 el.remove();
 return;
 }
@@ -424,20 +429,17 @@ return;
 }
 
 if(
-txt === 'related' ||
-txt === 'recommended' ||
-txt === 'you may also like' ||
-txt === 'slični' ||
-txt === 'preporučeno'
+txt==='related' ||
+txt==='recommended' ||
+txt==='you may also like' ||
+txt==='slični' ||
+txt==='preporučeno'
 ){
 el.remove();
 return;
 }
 
 });
-
-
-// Uklanjanje praznih elemenata
 
 container.querySelectorAll('p,div,span').forEach(el=>{
 
@@ -607,7 +609,6 @@ if(!lines.length){
 throw new Error("Nema teksta za podjelu.");
 }
 
-// Ne praviti prazne stranice
 let actualNumber=Math.min(number,lines.length);
 
 let weights=lines.map(line=>Math.max(countWords(line),1));
@@ -674,7 +675,7 @@ return parts;
 
 
 // ========================
-// MGID ADS PLACEHOLDERS
+// MGID ADS
 // ========================
 
 function getAds(wordCount){
@@ -699,72 +700,116 @@ return ads;
 
 
 // ========================
-// RAVNOMJERNA RASPODJELA REKLAMA
+// PAMETNA RASPODJELA REKLAMA
 // ========================
 
 function distributeAds(parts,ads){
 
-const totalBlocks=parts.reduce(
-(sum,page)=>sum+page.length,
-0
+// Spajanje svih pasusa radi računanja
+// stvarnih pozicija reklama.
+
+const blocks=[];
+
+parts.forEach((page,pageIndex)=>{
+
+page.forEach((text,blockIndex)=>{
+
+blocks.push({
+text:text,
+pageIndex:pageIndex,
+blockIndex:blockIndex,
+words:countWords(text)
+});
+
+});
+
+});
+
+const totalBlocks=blocks.length;
+
+if(!totalBlocks || !ads.length){
+return parts;
+}
+
+// Sprečavanje gomilanja reklama.
+// Između dvije reklame ostaje najmanje
+// jedan tekstualni blok kada je to moguće.
+
+const maxAds=Math.min(
+ads.length,
+Math.ceil(totalBlocks/2)
 );
 
-if(!totalBlocks) return parts;
+const activeAds=ads.slice(0,maxAds);
 
-const positions=ads.map((ad,index)=>({
+const totalWords=blocks.reduce(
+(sum,block)=>sum+block.words,0
+);
 
-ad:ad,
+let positions={};
 
-position:Math.min(
-totalBlocks-1,
-Math.floor(
-totalBlocks*(index+1)/(ads.length+1)
-)
-)
+let cumulative=0;
+let previousIndex=-2;
 
-}));
+activeAds.forEach((ad,index)=>{
 
-let globalIndex=0;
+const targetWords=
+totalWords*(index+1)/(activeAds.length+1);
 
-let result=[];
+let bestIndex=0;
+let bestDifference=Infinity;
+let running=0;
 
-for(let p=0;p<parts.length;p++){
+blocks.forEach((block,i)=>{
 
-let newPage=[];
+const middle=running+block.words/2;
 
-for(let i=0;i<parts[p].length;i++){
+const difference=Math.abs(middle-targetWords);
 
-// Ubacivanje reklama na predviđene pozicije
-
-while(
-positions.length &&
-positions[0].position<=globalIndex
-){
-
-newPage.push(positions.shift().ad);
-
+if(difference<bestDifference){
+bestDifference=difference;
+bestIndex=i;
 }
 
-newPage.push(parts[p][i]);
+running+=block.words;
 
-globalIndex++;
+});
 
+// Osiguravanje razmaka između reklama.
+
+const minimumIndex=previousIndex+2;
+
+bestIndex=Math.max(bestIndex,minimumIndex);
+
+// Ostaviti prostor za preostale reklame.
+
+const maximumIndex=
+totalBlocks-1-
+(activeAds.length-index-1)*2;
+
+bestIndex=Math.min(bestIndex,maximumIndex);
+
+bestIndex=Math.max(0,bestIndex);
+
+positions[bestIndex]=ad;
+
+previousIndex=bestIndex;
+
+});
+
+// Vraćanje reklama u odgovarajuće stranice.
+
+const result=parts.map(()=>[]);
+
+blocks.forEach((block,index)=>{
+
+if(positions[index]){
+result[block.pageIndex].push(positions[index]);
 }
 
-// Ostatak reklama, ako ih ima
+result[block.pageIndex].push(block.text);
 
-while(
-positions.length &&
-p===parts.length-1
-){
-
-newPage.push(positions.shift().ad);
-
-}
-
-result.push(newPage);
-
-}
+});
 
 return result;
 
@@ -779,37 +824,40 @@ function buildBloggerHTML(text,number){
 
 const wordCount=countWords(text);
 
-// Podjela teksta
+// Podjela teksta.
 
 let parts=splitText(text,number);
 
-// Određivanje broja reklama
+// Određivanje broja reklama.
 
 const ads=getAds(wordCount);
 
-// Raspoređivanje reklama kroz sve stranice
+// Ravnomjerna raspodjela.
 
 parts=distributeAds(parts,ads);
 
-// Izrada Blogger HTML koda
+// Izrada Blogger HTML-a.
 
 let pages=parts.map((page,index)=>{
 
 let content=page.map(item=>{
 
-// MGID placeholder
 if(/^ADS[1-6]$/.test(item)){
 return item;
 }
 
-// Običan tekst
 return escapeHTML(item);
 
 }).join("<br><br>");
 
+// Slika se dodaje samo na prvu stranicu.
+
+const imageHTML=index===0 ? ARTICLE_IMAGE : "";
+
 return `
 <div class="ajax-article-page" data-page="${index+1}">
 <div style="font-family:Verdana;">
+${imageHTML}
 ${content}
 </div>
 </div>
@@ -864,6 +912,10 @@ const actualPages=(
 finalHTML.match(/class="ajax-article-page"/g) || []
 ).length;
 
+const adCount=(
+finalHTML.match(/\bADS[1-6]\b/g) || []
+).length;
+
 showResult(data,finalHTML,wordCount,actualPages,number);
 
 status.innerHTML=
@@ -871,12 +923,20 @@ status.innerHTML=
 `Preuzeto izvornih stranica: ${data.pages}<br>`+
 `Ukupno riječi: ${wordCount}<br>`+
 `Broj Blogger stranica: ${actualPages}<br>`+
-`MGID reklama: ${getAds(wordCount).length}`;
+`MGID reklama: ${adCount}<br>`+
+`Naslovna slika: Dodana na prvu stranicu`;
 
 if(actualPages<number){
 
 status.innerHTML+=
 `<br><span style="color:#b7791f;">Broj stranica je automatski prilagođen količini teksta.</span>`;
+
+}
+
+if(adCount<getAds(wordCount).length){
+
+status.innerHTML+=
+`<br><span style="color:#b7791f;">Broj reklama je prilagođen broju tekstualnih blokova kako bi se izbjeglo njihovo gomilanje.</span>`;
 
 }
 
@@ -921,7 +981,7 @@ box.innerHTML=`
 Copy Naslov
 </button>
 
-<span class="label">OG Slika:</span>
+<span class="label">OG Slika izvornog članka:</span>
 
 ${data.image?
 `<img src="${escapeHTML(data.image)}" style="max-width:100%">`:
@@ -945,7 +1005,6 @@ document.getElementById("result").appendChild(box);
 
 document.getElementById(titleID).value=data.title;
 
-// Prikaz stvarnih MGID kodova u preview-u
 document.getElementById(previewID).innerHTML=
 replaceAds(finalHTML);
 
@@ -975,7 +1034,6 @@ return String(str).replace(/[&<>"']/g,char=>({
 
 // ========================
 // MGID ADS REPLACEMENT
-// ORIGINALNI WIDGET ID-JEVI
 // ========================
 
 function replaceAds(html){
@@ -1055,11 +1113,12 @@ function copyHTML(id){
 
 const el=document.getElementById(id);
 
-// Kopira kompletan HTML sa MGID kodovima
+// Kopiranje kompletnog HTML-a.
+
 const html=el.innerHTML;
 
 navigator.clipboard.writeText(html)
-.then(()=>alert("Kompletan Blogger HTML sa MGID reklamama je kopiran!"))
+.then(()=>alert("Kompletan Blogger HTML sa slikom i MGID reklamama je kopiran!"))
 .catch(()=>{
 
 const textarea=document.createElement("textarea");
