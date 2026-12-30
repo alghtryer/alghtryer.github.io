@@ -1,0 +1,245 @@
+
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text & URL Saver</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 30px 15px;
+    background: #f3f5f9;
+    font-family: Arial, sans-serif;
+    color: #202938;
+}
+
+.container {
+    max-width: 850px;
+    margin: auto;
+    background: #fff;
+    padding: 30px;
+    border-radius: 14px;
+    box-shadow: 0 5px 25px rgba(0,0,0,.06);
+}
+
+h2 {
+    margin: 0 0 8px;
+    font-size: 25px;
+}
+
+.subtitle {
+    color: #788394;
+    margin-bottom: 28px;
+    font-size: 14px;
+}
+
+.field {
+    margin-bottom: 22px;
+}
+
+label {
+    display: block;
+    font-weight: 700;
+    margin-bottom: 9px;
+    font-size: 14px;
+}
+
+textarea, input {
+    width: 100%;
+    border: 1px solid #dce1e9;
+    border-radius: 9px;
+    padding: 14px;
+    font-family: inherit;
+    font-size: 15px;
+    outline: none;
+    transition: .2s;
+    background: #fafbfd;
+}
+
+textarea {
+    min-height: 220px;
+    resize: vertical;
+    line-height: 1.6;
+}
+
+input {
+    height: 50px;
+}
+
+textarea:focus, input:focus {
+    border-color: #4778e8;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(71,120,232,.1);
+}
+
+.buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+button {
+    border: none;
+    border-radius: 8px;
+    padding: 12px 20px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s;
+}
+
+button:hover {
+    opacity: .85;
+    transform: translateY(-1px);
+}
+
+.save {
+    background: #2563eb;
+    color: white;
+}
+
+.copy {
+    background: #e9efff;
+    color: #2456bd;
+}
+
+.clear {
+    background: #fff0f0;
+    color: #d33;
+}
+
+.status {
+    margin-top: 18px;
+    font-size: 13px;
+    color: #16834a;
+    min-height: 18px;
+}
+
+@media(max-width:600px) {
+    .container {
+        padding: 20px;
+    }
+
+    button {
+        flex: 1;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>Text & URL Saver</h2>
+    <div class="subtitle">
+        Sačuvaj tekst i URL na jednom mjestu.
+    </div>
+
+    <div class="field">
+        <label for="textInput">TEKST</label>
+        <textarea id="textInput"
+        placeholder="Zalijepi ili upiši tekst ovdje..."></textarea>
+
+        <div class="buttons">
+            <button class="copy" onclick="copyText()">
+                COPY TEXT
+            </button>
+        </div>
+    </div>
+
+    <div class="field">
+        <label for="urlInput">URL ADRESA</label>
+        <input type="text" id="urlInput"
+        placeholder="https://example.com">
+
+        <div class="buttons">
+            <button class="copy" onclick="copyURL()">
+                COPY URL
+            </button>
+        </div>
+    </div>
+
+    <div class="buttons">
+        <button class="save" onclick="saveData()">
+            SAVE
+        </button>
+
+        <button class="clear" onclick="clearData()">
+            CLEAR
+        </button>
+    </div>
+
+    <div class="status" id="status"></div>
+
+</div>
+
+<script>
+const textInput = document.getElementById("textInput");
+const urlInput = document.getElementById("urlInput");
+const statusBox = document.getElementById("status");
+
+// Učitavanje sačuvanih podataka
+window.addEventListener("DOMContentLoaded", () => {
+    textInput.value = localStorage.getItem("savedText") || "";
+    urlInput.value = localStorage.getItem("savedURL") || "";
+});
+
+// Čuvanje
+function saveData() {
+    localStorage.setItem("savedText", textInput.value);
+    localStorage.setItem("savedURL", urlInput.value);
+
+    statusBox.textContent = "✓ Tekst i URL su uspješno sačuvani!";
+}
+
+// Kopiranje teksta
+async function copyText() {
+    await copyContent(textInput.value, "Tekst kopiran!");
+}
+
+// Kopiranje URL-a
+async function copyURL() {
+    await copyContent(urlInput.value, "URL kopiran!");
+}
+
+// Zajednička funkcija
+async function copyContent(content, message) {
+    if (!content.trim()) {
+        statusBox.textContent = "Polje je prazno!";
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(content);
+        statusBox.textContent = "✓ " + message;
+    } catch (error) {
+        statusBox.textContent = "Kopiranje nije uspjelo.";
+    }
+}
+
+// Brisanje
+function clearData() {
+    if (!confirm("Da li želiš obrisati oba polja i sačuvane podatke?")) {
+        return;
+    }
+
+    textInput.value = "";
+    urlInput.value = "";
+
+    localStorage.removeItem("savedText");
+    localStorage.removeItem("savedURL");
+
+    statusBox.textContent = "Podaci su obrisani.";
+}
+</script>
+
+</body>
+</html>
