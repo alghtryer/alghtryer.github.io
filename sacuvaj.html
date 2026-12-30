@@ -1,0 +1,499 @@
+
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text & URL Manager</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 30px 15px;
+    background: #f3f5f9;
+    font-family: Arial, sans-serif;
+    color: #202938;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+}
+
+.header {
+    margin-bottom: 25px;
+}
+
+h2 {
+    margin: 0 0 8px;
+    font-size: 25px;
+}
+
+.subtitle {
+    color: #788394;
+    font-size: 14px;
+}
+
+.panel {
+    background: white;
+    padding: 25px;
+    border-radius: 13px;
+    box-shadow: 0 4px 20px rgba(0,0,0,.05);
+    margin-bottom: 25px;
+}
+
+label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 9px;
+}
+
+textarea, input {
+    width: 100%;
+    border: 1px solid #dce1e9;
+    background: #fafbfd;
+    border-radius: 8px;
+    padding: 13px;
+    font: 15px Arial;
+    outline: none;
+}
+
+textarea {
+    min-height: 160px;
+    resize: vertical;
+    line-height: 1.6;
+    margin-bottom: 18px;
+}
+
+input {
+    height: 48px;
+}
+
+textarea:focus, input:focus {
+    border-color: #3975e8;
+    background: white;
+}
+
+button {
+    border: none;
+    padding: 11px 17px;
+    border-radius: 7px;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    transition: .2s;
+}
+
+button:hover {
+    opacity: .85;
+    transform: translateY(-1px);
+}
+
+.save-btn {
+    background: #2563eb;
+    color: white;
+    margin-top: 17px;
+    width: 100%;
+    padding: 14px;
+    font-size: 14px;
+}
+
+.copy-btn {
+    background: #e9efff;
+    color: #2456bd;
+}
+
+.delete-btn {
+    background: #fff0f0;
+    color: #d33;
+}
+
+.clear-btn {
+    background: #202938;
+    color: white;
+}
+
+.list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.list-header h3 {
+    margin: 0;
+    font-size: 19px;
+}
+
+.counter {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.entry {
+    background: white;
+    border: 1px solid #e1e6ee;
+    border-radius: 11px;
+    padding: 19px;
+    margin-bottom: 14px;
+}
+
+.entry-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.entry-number {
+    font-weight: 700;
+    font-size: 14px;
+    color: #2563eb;
+}
+
+.entry-content {
+    background: #f7f8fb;
+    padding: 12px;
+    border-radius: 7px;
+    margin-bottom: 12px;
+}
+
+.entry-label {
+    font-size: 11px;
+    font-weight: bold;
+    color: #778399;
+    margin-bottom: 7px;
+}
+
+.entry-text {
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 130px;
+    overflow-y: auto;
+}
+
+.entry-url {
+    font-size: 13px;
+    color: #2563eb;
+    overflow-wrap: anywhere;
+}
+
+.entry-actions {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+}
+
+.empty {
+    text-align: center;
+    padding: 35px 15px;
+    color: #929cac;
+    background: white;
+    border: 1px dashed #dce1e9;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.status {
+    font-size: 13px;
+    color: #16834a;
+    margin-top: 12px;
+    min-height: 17px;
+}
+
+@media(max-width:600px) {
+    .panel {
+        padding: 18px;
+    }
+
+    .entry-actions button {
+        flex: 1;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h2>Text & URL Manager</h2>
+        <div class="subtitle">
+            Unesi tekst i URL, sačuvaj ih i kopiraj kada ti zatrebaju.
+        </div>
+    </div>
+
+    <!-- UNOS -->
+    <div class="panel">
+
+        <label for="textInput">TEKST</label>
+        <textarea id="textInput"
+        placeholder="Zalijepi tekst ovdje..."></textarea>
+
+        <label for="urlInput">URL ADRESA</label>
+        <input id="urlInput"
+        type="text"
+        placeholder="https://example.com">
+
+        <button class="save-btn" onclick="saveEntry()">
+            + SAVE ENTRY
+        </button>
+
+        <div class="status" id="status"></div>
+
+    </div>
+
+    <!-- SAČUVANI UNOSI -->
+    <div class="list-header">
+        <h3>Sačuvani unosi</h3>
+        <span class="counter" id="counter">0 unosa</span>
+    </div>
+
+    <div id="entriesList"></div>
+
+</div>
+
+<script>
+
+const textInput = document.getElementById("textInput");
+const urlInput = document.getElementById("urlInput");
+const entriesList = document.getElementById("entriesList");
+const statusBox = document.getElementById("status");
+const counter = document.getElementById("counter");
+
+let entries = [];
+
+const STORAGE_KEY = "text_url_manager_entries";
+
+// UČITAVANJE PODATAKA
+function loadEntries() {
+    try {
+        entries = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        if (!Array.isArray(entries)) entries = [];
+    } catch {
+        entries = [];
+    }
+
+    renderEntries();
+}
+
+// ČUVANJE PODATAKA
+function persistEntries() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+}
+
+// DODAVANJE NOVOG UNOSA
+function saveEntry() {
+
+    const text = textInput.value.trim();
+    const url = urlInput.value.trim();
+
+    if (!text && !url) {
+        statusBox.textContent = "Unesi tekst ili URL!";
+        return;
+    }
+
+    const entry = {
+        id: Date.now() + Math.random(),
+        text: text,
+        url: url,
+        date: new Date().toLocaleString("bs-BA")
+    };
+
+    entries.push(entry);
+
+    persistEntries();
+    renderEntries();
+
+    // Očisti polja nakon čuvanja
+    textInput.value = "";
+    urlInput.value = "";
+
+    statusBox.textContent = "✓ Unos je uspješno sačuvan!";
+
+    textInput.focus();
+}
+
+// PRIKAZ SVIH UNOSA
+function renderEntries() {
+
+    counter.textContent = entries.length + 
+        (entries.length === 1 ? " unos" :
+        entries.length >= 2 && entries.length <= 4 ? " unosa" : " unosa");
+
+    if (entries.length === 0) {
+        entriesList.innerHTML = `
+            <div class="empty">
+                Još nema sačuvanih unosa.<br>
+                Novi unosi će se pojaviti ovdje nakon SAVE.
+            </div>
+        `;
+        return;
+    }
+
+    entriesList.innerHTML = "";
+
+    entries.forEach((entry, index) => {
+
+        const card = document.createElement("div");
+        card.className = "entry";
+
+        const top = document.createElement("div");
+        top.className = "entry-top";
+
+        const number = document.createElement("span");
+        number.className = "entry-number";
+        number.textContent = "UNOS #" + (index + 1);
+
+        const date = document.createElement("span");
+        date.className = "counter";
+        date.textContent = entry.date || "";
+
+        top.append(number, date);
+        card.appendChild(top);
+
+        if (entry.text) {
+            card.appendChild(createContent(
+                "TEKST",
+                entry.text,
+                "entry-text"
+            ));
+        }
+
+        if (entry.url) {
+            card.appendChild(createContent(
+                "URL ADRESA",
+                entry.url,
+                "entry-url"
+            ));
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "entry-actions";
+
+        if (entry.text) {
+            const copyTextBtn = document.createElement("button");
+            copyTextBtn.className = "copy-btn";
+            copyTextBtn.textContent = "COPY TEXT";
+
+            copyTextBtn.onclick = () => copyContent(entry.text);
+            actions.appendChild(copyTextBtn);
+        }
+
+        if (entry.url) {
+            const copyUrlBtn = document.createElement("button");
+            copyUrlBtn.className = "copy-btn";
+            copyUrlBtn.textContent = "COPY URL";
+
+            copyUrlBtn.onclick = () => copyContent(entry.url);
+            actions.appendChild(copyUrlBtn);
+        }
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.className = "delete-btn";
+        deleteBtn.textContent = "DELETE";
+
+        deleteBtn.onclick = () => deleteEntry(entry.id);
+
+        actions.appendChild(deleteBtn);
+        card.appendChild(actions);
+
+        entriesList.appendChild(card);
+    });
+
+    // DODAJ DUGME ZA BRISANJE SVIH
+    const clearAll = document.createElement("button");
+    clearAll.className = "clear-btn";
+    clearAll.textContent = "CLEAR ALL";
+    clearAll.style.width = "100%";
+    clearAll.style.marginTop = "8px";
+    clearAll.onclick = clearAllEntries;
+
+    entriesList.appendChild(clearAll);
+}
+
+// KREIRANJE POLJA ZA PRIKAZ
+function createContent(label, value, className) {
+
+    const box = document.createElement("div");
+    box.className = "entry-content";
+
+    const title = document.createElement("div");
+    title.className = "entry-label";
+    title.textContent = label;
+
+    const content = document.createElement("div");
+    content.className = className;
+    content.textContent = value;
+
+    box.append(title, content);
+
+    return box;
+}
+
+// KOPIRANJE
+async function copyContent(value) {
+
+    try {
+        await navigator.clipboard.writeText(value);
+        statusBox.textContent = "✓ Uspješno kopirano!";
+    } catch (error) {
+        const temp = document.createElement("textarea");
+        temp.value = value;
+        document.body.appendChild(temp);
+        temp.select();
+
+        try {
+            document.execCommand("copy");
+            statusBox.textContent = "✓ Uspješno kopirano!";
+        } catch {
+            statusBox.textContent = "Kopiranje nije uspjelo.";
+        }
+
+        temp.remove();
+    }
+}
+
+// BRISANJE POJEDINAČNOG UNOSA
+function deleteEntry(id) {
+
+    if (!confirm("Obrisati ovaj unos?")) return;
+
+    entries = entries.filter(entry => entry.id !== id);
+
+    persistEntries();
+    renderEntries();
+
+    statusBox.textContent = "Unos je obrisan.";
+}
+
+// BRISANJE SVIH UNOSA
+function clearAllEntries() {
+
+    if (!confirm("Da li želiš obrisati SVE sačuvane unose?")) return;
+
+    entries = [];
+
+    persistEntries();
+    renderEntries();
+
+    statusBox.textContent = "Svi unosi su obrisani.";
+}
+
+// POKRETANJE
+loadEntries();
+
+</script>
+
+</body>
+</html>
